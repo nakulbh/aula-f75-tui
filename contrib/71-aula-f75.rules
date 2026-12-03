@@ -1,0 +1,10 @@
+# Let the logged-in user talk to the AULA F75 (wired keyboard and 2.4 GHz dongle) over hidraw.
+# Install:  sudo install -m 644 contrib/71-aula-f75.rules /etc/udev/rules.d/
+#           sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw
+# then unplug and replug the keyboard.
+#
+# The 71- prefix matters: systemd's 73-seat-late.rules only applies the ACL for TAG+="uaccess"
+# tags that were set by an earlier rule. A 99- prefix runs after it, so the tag is ignored and
+# the /dev/hidraw* nodes stay root-only.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", TAG+="uaccess"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", TAG+="uaccess"

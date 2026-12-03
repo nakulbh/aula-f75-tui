@@ -90,7 +90,7 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect) {
 #[cfg(target_os = "macos")]
 const PERMISSION_HINT: &str = "macOS: allow your terminal under Privacy & Security › Input Monitoring.";
 #[cfg(not(target_os = "macos"))]
-const PERMISSION_HINT: &str = "Linux: install contrib/99-aula-f75.rules (udev) so you can open /dev/hidraw, then replug.";
+const PERMISSION_HINT: &str = "Linux: install contrib/71-aula-f75.rules (udev) so you can open /dev/hidraw, then replug.";
 
 fn draw_disconnected(f: &mut Frame, app: &App, area: Rect) {
     let dim = |t: &'static str| Line::from(Span::styled(t, Style::new().fg(DIM)));

@@ -1,6 +1,0 @@
-# Let the logged-in user talk to the AULA F75 (wired keyboard and 2.4 GHz dongle) over hidraw.
-# Install:  sudo cp contrib/99-aula-f75.rules /etc/udev/rules.d/
-#           sudo udevadm control --reload-rules && sudo udevadm trigger
-# then unplug and replug the keyboard.
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="258a", ATTRS{idProduct}=="010c", TAG+="uaccess"
-KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3554", ATTRS{idProduct}=="fa09", TAG+="uaccess"
