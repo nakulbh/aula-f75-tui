@@ -14,7 +14,7 @@ or build it yourself (see below). Then do the one-time permission step for your 
 | OS | One-time setup |
 |---|---|
 | macOS | Allow your terminal under *System Settings › Privacy & Security › Input Monitoring*, then restart the terminal. |
-| Linux | `sudo cp contrib/99-aula-f75.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger`, then unplug and replug the keyboard. |
+| Linux | `sudo install -m 644 contrib/71-aula-f75.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw`, then unplug and replug the keyboard. If you installed the old `99-aula-f75.rules`, remove it first: `sudo rm /etc/udev/rules.d/99-aula-f75.rules`. |
 
 Building from source needs a Rust toolchain; on Linux also `libudev-dev` and `pkg-config`
 (Debian/Ubuntu: `sudo apt install libudev-dev pkg-config`; Fedora: `sudo dnf install systemd-devel`).

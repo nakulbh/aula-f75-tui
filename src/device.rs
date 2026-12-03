@@ -265,7 +265,7 @@ fn no_access(open_error: Option<String>) -> anyhow::Error {
     #[cfg(target_os = "linux")]
     if let Some(e) = &open_error {
         return anyhow!(
-            "can't open the keyboard's /dev/hidraw device ({e}). Install the udev rule from contrib/99-aula-f75.rules \
+            "can't open the keyboard's /dev/hidraw device ({e}). Install the udev rule from contrib/71-aula-f75.rules \
              (see the README), replug the keyboard, and try again"
         );
     }
