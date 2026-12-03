@@ -11,6 +11,17 @@ Download the archive for your system from the
 [releases page](https://github.com/nakulbh/aula-f75-tui/releases), unpack it and run `aula-f75-tui`,
 or build it yourself (see below). Then do the one-time permission step for your OS.
 
+| Your system | Archive |
+|---|---|
+| macOS, Apple Silicon | `aula-f75-tui-<version>-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel | `aula-f75-tui-<version>-x86_64-apple-darwin.tar.gz` |
+| Linux, x86_64 | `aula-f75-tui-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux, ARM64 | `aula-f75-tui-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+
+Each archive has a `.sha256` file next to it and contains the binary, this README and `contrib/`
+(the Linux udev rule). Use v0.1.1 or later on Linux: the udev rule in v0.1.0 was named so that it
+never took effect.
+
 | OS | One-time setup |
 |---|---|
 | macOS | Allow your terminal under *System Settings › Privacy & Security › Input Monitoring*, then restart the terminal. |
@@ -19,6 +30,18 @@ or build it yourself (see below). Then do the one-time permission step for your 
 Building from source needs a Rust toolchain; on Linux also `libudev-dev` and `pkg-config`
 (Debian/Ubuntu: `sudo apt install libudev-dev pkg-config`; Fedora: `sudo dnf install systemd-devel`).
 At run time Linux needs `libudev.so.1`, which every systemd distribution has.
+
+**Linux: checking the permission step.** After installing the rule and replugging, the keyboard's
+`/dev/hidraw*` nodes should list your user in their ACL:
+
+```sh
+./aula-f75-tui --devices          # shows which /dev/hidraw nodes belong to the keyboard
+getfacl /dev/hidraw8              # use a path from the line above; look for user:<you>:rw-
+```
+
+The rule file must be named `71-…`: systemd applies the `uaccess` ACL in `73-seat-late.rules`, so a
+rule that sets the tag later (such as a `99-` name) has no effect. If you are not at the machine's
+console (for example over SSH), `uaccess` does not apply; run the app from the desktop session.
 
 ## Run
 
@@ -49,10 +72,11 @@ you would need `sudo`, which is not recommended.
 Connect by USB cable or the 2.4 GHz dongle. The vendor driver expects Windows
 mode (FN+W).
 
-**Linux status.** The code builds and passes its tests on Linux (x86_64 and aarch64 in CI), but the
-author has only run it against the keyboard on macOS. On Linux the OS can't say which HID interface
-is the settings channel, so the app tries each interface until one answers the model-id read. If it
-fails, run `--devices` and open an issue with the output.
+**Linux status.** Built and tested in CI on x86_64 and aarch64, and used on a real F75 under Ubuntu
+24.04 (systemd 255): the app finds the keyboard, reads the model, firmware and lighting block, and
+the TUI works. Other distributions, Wayland/X11 differences and the 2.4 GHz dongle are untested. On
+Linux the OS can't say which HID interface is the settings channel, so the app tries each interface
+until one answers the model-id read. If it fails, run `--devices` and open an issue with the output.
 
 ## What it does
 
