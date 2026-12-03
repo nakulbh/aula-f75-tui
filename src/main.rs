@@ -1,4 +1,4 @@
-//! macOS (and Linux) configurator for the AULA F75 keyboard, reconstructed from
+//! macOS and Linux configurator for the AULA F75 keyboard, reconstructed from
 //! the vendor's Windows driver. See docs/PROTOCOL.md.
 
 mod app;
@@ -14,22 +14,23 @@ use anyhow::Result;
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
 
 const USAGE: &str = "\
-aula_mac_app: AULA F75 lighting configurator
+aula-f75-tui: AULA F75 lighting configurator
 
 USAGE:
-    aula_mac_app            open the TUI (needs the keyboard)
-    aula_mac_app --demo     open the TUI against a simulated keyboard
-    aula_mac_app --info     print device details and the raw lighting block, then exit
-    aula_mac_app --tune [--sleep SECONDS|0] [--debounce 0-4]
+    aula-f75-tui            open the TUI (needs the keyboard)
+    aula-f75-tui --demo     open the TUI against a simulated keyboard
+    aula-f75-tui --info     print device details and the raw lighting block, then exit
+    aula-f75-tui --devices  list the keyboard's HID interfaces (for bug reports)
+    aula-f75-tui --tune [--sleep SECONDS|0] [--debounce 0-4]
                             change the sleep timer (0 = never) or key debounce
-    aula_mac_app --custom [KEY=RRGGBB,..]
+    aula-f75-tui --custom [KEY=RRGGBB,..]
                             save per-key colours (all keys blue, listed key labels overridden)
                             and select the keyboard's Custom effect
-    aula_mac_app --frame LED=RRGGBB[,LED=RRGGBB..] [SECONDS]
+    aula-f75-tui --frame LED=RRGGBB[,LED=RRGGBB..] [SECONDS]
                             stream a live frame lighting only the listed LEDs (default 20 s)
-    aula_mac_app --set EFFECT [--brightness 0-9] [--speed 0-4] [--color RRGGBB]
+    aula-f75-tui --set EFFECT [--brightness 0-9] [--speed 0-4] [--color RRGGBB]
                             save an effect to the keyboard without opening the TUI
-    aula_mac_app --poke OFF=VAL[,OFF=VAL..]
+    aula-f75-tui --poke OFF=VAL[,OFF=VAL..]
                             protocol experiment: patch raw lighting-block bytes (hex),
                             only the effect byte 0A and the effect table 38..7D
 ";
@@ -40,6 +41,7 @@ fn main() -> Result<()> {
         None => run_tui(false),
         Some("--demo") => run_tui(true),
         Some("--info") => info(),
+        Some("--devices") => devices(),
         Some("--tune") => tune(&args[1..]),
         Some("--custom") => custom(args.get(1).map(String::as_str).unwrap_or("")),
         Some("--frame") => frame(&args[1..]),
@@ -54,6 +56,18 @@ fn main() -> Result<()> {
             std::process::exit(2);
         }
     }
+}
+
+/// Diagnostic for bug reports: every HID interface the OS shows for the keyboard and dongle.
+fn devices() -> Result<()> {
+    let list = device::list_interfaces()?;
+    if list.is_empty() {
+        println!("no AULA F75 (258A:010C) or dongle (3554:FA09) found");
+    }
+    for i in &list {
+        println!("{:04X}:{:04X} interface {:2} usage page {:04X} usage {:02X}  {}", i.vid, i.pid, i.interface, i.usage_page, i.usage, i.path);
+    }
+    Ok(())
 }
 
 fn info() -> Result<()> {

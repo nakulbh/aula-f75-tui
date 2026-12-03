@@ -1,9 +1,24 @@
-# aula_mac_app
+# aula-f75-tui
 
 A terminal (ratatui) replacement for the Windows-only **AULA F75** driver
-(`AULA F75 Setup v2.0 20240509.exe`). It talks to the keyboard over the same
-vendor HID feature reports, which were reverse engineered from `OemDrv.exe`.
+(`AULA F75 Setup v2.0 20240509.exe`) for **macOS and Linux**. It talks to the keyboard over the
+same vendor HID feature reports, which were reverse engineered from `OemDrv.exe`.
 See [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## Install
+
+Download the archive for your system from the
+[releases page](https://github.com/nakulbh/aula-f75-tui/releases), unpack it and run `aula-f75-tui`,
+or build it yourself (see below). Then do the one-time permission step for your OS.
+
+| OS | One-time setup |
+|---|---|
+| macOS | Allow your terminal under *System Settings › Privacy & Security › Input Monitoring*, then restart the terminal. |
+| Linux | `sudo cp contrib/99-aula-f75.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules && sudo udevadm trigger`, then unplug and replug the keyboard. |
+
+Building from source needs a Rust toolchain; on Linux also `libudev-dev` and `pkg-config`
+(Debian/Ubuntu: `sudo apt install libudev-dev pkg-config`; Fedora: `sudo dnf install systemd-devel`).
+At run time Linux needs `libudev.so.1`, which every systemd distribution has.
 
 ## Run
 
@@ -11,26 +26,33 @@ See [docs/PROTOCOL.md](docs/PROTOCOL.md).
 cargo run --release            # TUI, talks to the keyboard
 cargo run --release -- --demo  # TUI against a simulated keyboard
 cargo run --release -- --info  # read-only dump of model, firmware and lighting block
+cargo run --release -- --devices  # list the keyboard's HID interfaces (attach this to bug reports)
 ```
 
 Scriptable helpers (they write to the keyboard; `--help` lists them all):
 
 ```sh
-aula_mac_app --set Reaction --brightness 9 --speed 2 --color 00FF00   # save a keyboard effect
-aula_mac_app --custom "W=00FF00,A=00FF00"                             # save per-key colours
-aula_mac_app --tune --sleep 300 --debounce 2                          # sleep timer, debounce
-aula_mac_app --frame "85=FF0000,86=00FF00" 30                         # stream LEDs for 30 s
+aula-f75-tui --set Reaction --brightness 9 --speed 2 --color 00FF00   # save a keyboard effect
+aula-f75-tui --custom "W=00FF00,A=00FF00"                             # save per-key colours
+aula-f75-tui --tune --sleep 300 --debounce 2                          # sleep timer, debounce
+aula-f75-tui --frame "85=FF0000,86=00FF00" 30                         # stream LEDs for 30 s
 ```
 
 Quit the vendor-style "AULA F75 Mac Driver" app first if you use it: it paints over the keyboard.
 
-**macOS permission.** The F75 exposes its settings collection on the same USB
-interface as its keyboard, so macOS only lets a process open it with **Input
-Monitoring**. On the first run the app asks macOS for it. Then enable your terminal app under
-*System Settings › Privacy & Security › Input Monitoring* and restart the terminal.
+**Permissions.** The F75 exposes its settings collection on the same USB interface as its
+keyboard. macOS therefore only lets a process open it with **Input Monitoring**, and the app asks
+for it on the first run. Linux reaches it through `/dev/hidraw*`, which is root-only by default; the
+udev rule in `contrib/` grants it to whoever is logged in at the console (`uaccess`). Without the rule
+you would need `sudo`, which is not recommended.
 
 Connect by USB cable or the 2.4 GHz dongle. The vendor driver expects Windows
 mode (FN+W).
+
+**Linux status.** The code builds and passes its tests on Linux (x86_64 and aarch64 in CI), but the
+author has only run it against the keyboard on macOS. On Linux the OS can't say which HID interface
+is the settings channel, so the app tries each interface until one answers the model-id read. If it
+fails, run `--devices` and open an issue with the output.
 
 ## What it does
 

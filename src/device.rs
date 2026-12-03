@@ -173,32 +173,106 @@ fn hid_api() -> Result<hidapi::HidApi> {
     Ok(api)
 }
 
+/// One HID interface of a keyboard or dongle, as the OS enumerates it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HidIface {
+    pub vid: u16,
+    pub pid: u16,
+    pub interface: i32,
+    pub usage_page: u16,
+    pub usage: u16,
+    pub path: String,
+}
+
+/// List every HID interface of the F75 and its dongle (for `--devices`).
+pub fn list_interfaces() -> Result<Vec<HidIface>> {
+    let api = hid_api()?;
+    Ok(api
+        .device_list()
+        .filter(|d| [(VID_WIRED, PID_WIRED), (VID_DONGLE, PID_DONGLE)].contains(&(d.vendor_id(), d.product_id())))
+        .map(|d| HidIface {
+            vid: d.vendor_id(),
+            pid: d.product_id(),
+            interface: d.interface_number(),
+            usage_page: d.usage_page(),
+            usage: d.usage(),
+            path: d.path().to_string_lossy().into_owned(),
+        })
+        .collect())
+}
+
+/// Order the interfaces worth trying for the vendor settings collection: an exact usage match
+/// first, then (because Linux's hidraw reports only the first collection of an interface, which
+/// is the plain keyboard) every other interface, lowest number first. A wrong one just refuses
+/// the model-id read and is skipped.
+pub fn vendor_candidates(ifaces: &[HidIface]) -> Vec<usize> {
+    let exact = |i: &HidIface| i.usage_page == USAGE_PAGE && i.usage == USAGE;
+    let mut order: Vec<usize> = (0..ifaces.len()).collect();
+    order.sort_by_key(|&n| (!exact(&ifaces[n]), ifaces[n].interface));
+    order
+}
+
 /// Find and open the F75 vendor collection over the USB cable (usage page 0xFF00, usage 1).
 /// Settings are only ever read or written through this link.
 pub fn open() -> Result<(Keyboard<HidTransport>, DeviceInfo)> {
     let api = hid_api()?;
-    let candidates: Vec<_> = api.device_list().filter(|d| (d.vendor_id(), d.product_id()) == (VID_WIRED, PID_WIRED)).collect();
-    if candidates.is_empty() {
+    let devices: Vec<_> = api.device_list().filter(|d| (d.vendor_id(), d.product_id()) == (VID_WIRED, PID_WIRED)).collect();
+    if devices.is_empty() {
         bail!("no AULA F75 found on USB (looked for 258A:010C)");
     }
-    let d = candidates
+    let ifaces: Vec<HidIface> = devices
         .iter()
-        .find(|d| d.usage_page() == USAGE_PAGE && d.usage() == USAGE)
-        .ok_or_else(|| anyhow!("F75 found but its vendor interface (usage page 0xFF00) is missing; press FN+W to switch the keyboard to Windows mode"))?;
-    let dev = d.open_device(&api).map_err(|e| {
-        #[cfg(target_os = "macos")]
-        if let Some(msg) = macos::explain_open_failure() {
-            return anyhow!(msg);
+        .map(|d| HidIface {
+            vid: d.vendor_id(),
+            pid: d.product_id(),
+            interface: d.interface_number(),
+            usage_page: d.usage_page(),
+            usage: d.usage(),
+            path: d.path().to_string_lossy().into_owned(),
+        })
+        .collect();
+    let mut open_error = None;
+    for n in vendor_candidates(&ifaces) {
+        let d = devices[n];
+        let dev = match d.open_device(&api) {
+            Ok(dev) => dev,
+            Err(e) => {
+                open_error.get_or_insert(e);
+                continue;
+            }
+        };
+        let mut kb = Keyboard::new(HidTransport(dev), Duration::from_millis(20));
+        // Confirm this interface really is the settings channel: it must answer the model-id read.
+        if kb.password().is_ok() {
+            let info = DeviceInfo {
+                product: d.product_string().unwrap_or("AULA F75").to_string(),
+                vid: d.vendor_id(),
+                pid: d.product_id(),
+                fw_bcd: d.release_number(),
+            };
+            return Ok((kb, info));
         }
-        anyhow!(e).context("opening vendor HID interface")
-    })?;
-    let info = DeviceInfo {
-        product: d.product_string().unwrap_or("AULA F75").to_string(),
-        vid: d.vendor_id(),
-        pid: d.product_id(),
-        fw_bcd: d.release_number(),
-    };
-    Ok((Keyboard::new(HidTransport(dev), Duration::from_millis(20)), info))
+    }
+    Err(no_access(open_error.map(|e| e.to_string())))
+}
+
+/// Why no interface could be used, with the fix for this platform.
+fn no_access(open_error: Option<String>) -> anyhow::Error {
+    #[cfg(target_os = "macos")]
+    if let Some(msg) = macos::explain_open_failure() {
+        return anyhow!(msg);
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(e) = &open_error {
+        return anyhow!(
+            "can't open the keyboard's /dev/hidraw device ({e}). Install the udev rule from contrib/99-aula-f75.rules \
+             (see the README), replug the keyboard, and try again"
+        );
+    }
+    match open_error {
+        Some(e) => anyhow!("opening the vendor HID interface failed: {e}"),
+        None => anyhow!("the keyboard is connected but none of its HID interfaces answered; press FN+W to switch it to Windows mode"),
+    }
 }
 
 /// Live lighting through the 2.4 GHz dongle: 20-byte output reports, nothing else.
@@ -237,14 +311,22 @@ impl FrameSink for RadioLink {
 /// dark frame until one accepts it. Untested on hardware.
 pub fn open_radio() -> Result<(RadioLink, DeviceInfo)> {
     let api = hid_api()?;
-    let candidates: Vec<_> =
-        api.device_list().filter(|d| (d.vendor_id(), d.product_id()) == (VID_DONGLE, PID_DONGLE) && d.usage_page() >= USAGE_PAGE).collect();
+    let mut candidates: Vec<_> = api.device_list().filter(|d| (d.vendor_id(), d.product_id()) == (VID_DONGLE, PID_DONGLE)).collect();
     if candidates.is_empty() {
         bail!("no 2.4 GHz dongle found (looked for 3554:FA09)");
     }
+    // Vendor-page interfaces first; hidraw (Linux) can't tell the interfaces apart, so try all.
+    candidates.sort_by_key(|d| (d.usage_page() < USAGE_PAGE, d.interface_number()));
     let dark = dongle_reports(&[Rgb::default(); PLANE_LEN]);
+    let mut open_error = None;
     for d in &candidates {
-        let Ok(dev) = d.open_device(&api) else { continue };
+        let dev = match d.open_device(&api) {
+            Ok(dev) => dev,
+            Err(e) => {
+                open_error.get_or_insert(e.to_string());
+                continue;
+            }
+        };
         if dark.iter().all(|r| dev.write(r).is_ok()) {
             let info = DeviceInfo {
                 product: d.product_string().unwrap_or("AULA F75 dongle").to_string(),
@@ -255,11 +337,7 @@ pub fn open_radio() -> Result<(RadioLink, DeviceInfo)> {
             return Ok((RadioLink { dev, last: dark, last_sent: Some(Instant::now()) }, info));
         }
     }
-    #[cfg(target_os = "macos")]
-    if let Some(msg) = macos::explain_open_failure() {
-        bail!(msg);
-    }
-    bail!("the dongle's vendor interface didn't accept a lighting report")
+    Err(no_access(open_error).context("the dongle's vendor interface didn't accept a lighting report"))
 }
 
 /// The F75 puts its vendor collection on the same USB interface as a keyboard
@@ -375,6 +453,23 @@ pub fn demo() -> (Keyboard<MockTransport>, DeviceInfo) {
 
 #[cfg(test)]
 mod tests {
+    fn iface(interface: i32, usage_page: u16, usage: u16) -> HidIface {
+        HidIface { vid: VID_WIRED, pid: PID_WIRED, interface, usage_page, usage, path: format!("/dev/hidraw{interface}") }
+    }
+
+    #[test]
+    fn vendor_collection_is_tried_first_when_the_os_reports_it() {
+        let list = [iface(0, 1, 6), iface(1, 1, 6), iface(1, 0xFF00, 1)];
+        assert_eq!(vendor_candidates(&list), vec![2, 0, 1]);
+    }
+
+    #[test]
+    fn hidraw_style_listing_falls_back_to_every_interface_in_order() {
+        // Linux shows one node per interface, reporting only its first collection
+        let list = [iface(1, 1, 0x80), iface(0, 1, 6)];
+        assert_eq!(vendor_candidates(&list), vec![1, 0]);
+    }
+
     use super::*;
 
     #[test]

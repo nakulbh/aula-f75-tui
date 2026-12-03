@@ -87,6 +87,11 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(Paragraph::new(right).alignment(Alignment::Right), area);
 }
 
+#[cfg(target_os = "macos")]
+const PERMISSION_HINT: &str = "macOS: allow your terminal under Privacy & Security › Input Monitoring.";
+#[cfg(not(target_os = "macos"))]
+const PERMISSION_HINT: &str = "Linux: install contrib/99-aula-f75.rules (udev) so you can open /dev/hidraw, then replug.";
+
 fn draw_disconnected(f: &mut Frame, app: &App, area: Rect) {
     let dim = |t: &'static str| Line::from(Span::styled(t, Style::new().fg(DIM)));
     let text = vec![
@@ -96,7 +101,7 @@ fn draw_disconnected(f: &mut Frame, app: &App, area: Rect) {
         Line::from(""),
         dim("Connect the F75 by USB cable or its 2.4 GHz dongle."),
         dim("Press FN+W on the keyboard to switch to Windows mode."),
-        dim("macOS: allow your terminal under Privacy & Security › Input Monitoring."),
+        dim(PERMISSION_HINT),
     ];
     f.render_widget(Paragraph::new(text).alignment(Alignment::Center).wrap(Wrap { trim: true }), area);
 }
