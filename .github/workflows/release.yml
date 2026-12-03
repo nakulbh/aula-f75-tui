@@ -43,7 +43,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: aula-f75-tui-*
+          path: |
+            aula-f75-tui-*.tar.gz
+            aula-f75-tui-*.tar.gz.sha256
 
   publish:
     needs: build
