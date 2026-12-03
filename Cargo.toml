@@ -1,0 +1,9 @@
+[package]
+name = "aula_mac_app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1"
+hidapi = "2.6"
+ratatui = "0.30"

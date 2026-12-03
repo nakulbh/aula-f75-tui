@@ -1,0 +1,6 @@
+/target
+# local tool state
+.omc/
+# the vendor installer is third-party software: obtain it from AULA, don't redistribute it
+*.zip
+*.exe
